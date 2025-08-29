@@ -1,0 +1,27 @@
+{
+  "entryPoints": ["src/index.ts"],
+  "out": "docs",
+  "exclude": ["**/node_modules/**", "**/dist/**", "**/examples/**"],
+  "excludePrivate": true,
+  "excludeProtected": true,
+  "excludeExternals": true,
+  "theme": "default",
+  "name": "D3PolygonMeshViewer API Documentation",
+  "readme": "README.md",
+  "includeVersion": true,
+  "categorizeByGroup": true,
+  "categoryOrder": [
+    "Core Classes",
+    "Services",
+    "Events",
+    "Types",
+    "Enums",
+    "*"
+  ],
+  "defaultCategory": "Other",
+  "plugin": ["typedoc-plugin-markdown"],
+  "hideBreadcrumbs": false,
+  "hidePageTitle": false,
+  "searchInComments": true,
+  "sort": ["source-order"]
+}

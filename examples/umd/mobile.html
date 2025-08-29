@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+    <title>D3PolygonMeshViewer - 移动端触控测试</title>
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            background: #0f1115;
+            color: #e6e6e6;
+            -webkit-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+        #viewer {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            touch-action: none;
+        }
+        .panel {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: env(safe-area-inset-top) 12px 8px 12px;
+            background: rgba(20, 22, 28, 0.7);
+            backdrop-filter: blur(6px);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            z-index: 10;
+        }
+        .panel .title {
+            font-size: 14px;
+            font-weight: 600;
+            margin-right: 6px;
+            white-space: nowrap;
+        }
+        .panel input[type="file"] {
+            color: #e6e6e6;
+        }
+        .badge {
+            padding: 2px 6px;
+            border-radius: 6px;
+            background: #1f6feb;
+            color: #fff;
+            font-size: 12px;
+        }
+        .hint {
+            font-size: 12px;
+            opacity: 0.85;
+        }
+        #log {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            max-height: 32vh;
+            overflow: auto;
+            padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+            background: rgba(20, 22, 28, 0.6);
+            backdrop-filter: blur(6px);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-size: 12px;
+            line-height: 1.4;
+            z-index: 10;
+        }
+        #log .ok { color: #2bd576; }
+        #log .evt { color: #9cdcfe; }
+        #log .err { color: #ff6b6b; }
+        .btn {
+            appearance: none;
+            border: 1px solid #2a2f3a;
+            background: #1b1f2a;
+            color: #e6e6e6;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+    </style>
+    <!-- UMD 构建（同目录） -->
+    <script src="./d3-polygon-mesh-viewer.umd.js"></script>
+    <script type="module">
+        // 轻微延迟，确保在某些移动浏览器中脚本顺序可靠
+        window.addEventListener('DOMContentLoaded', () => {
+            const logEl = document.getElementById('log');
+            const viewerEl = document.getElementById('viewer');
+            const clearEl = document.getElementById('clearLog');
+            const loadBtn = document.getElementById('loadBtn');
+
+            const log = (msg, cls = '') => {
+                const time = new Date().toLocaleTimeString();
+                const line = document.createElement('div');
+                line.className = cls;
+                line.textContent = `[${time}] ${msg}`;
+                logEl.appendChild(line);
+                logEl.scrollTop = logEl.scrollHeight;
+            };
+
+            let viewer;
+            try {
+                viewer = new D3PolygonMeshViewer.Viewer({
+                    container: viewerEl,
+                    enableMobile: true,
+                    isDev: false,
+                    enableAxes: true
+                });
+                log('Viewer 初始化成功', 'ok');
+            } catch (e) {
+                log('Viewer 初始化失败: ' + (e && e.message ? e.message : e), 'err');
+                return;
+            }
+
+            // 绑定触控相关事件日志
+            const controls = viewer.getControls();
+            if (controls) {
+                const bind = (type) => controls.bindEvent(type, () => log(`controls: ${type}`, 'evt'));
+                ['drag', 'rotate', 'pan', 'zoom', 'change'].forEach(bind);
+            }
+
+            // 从 data/lung 加载所有 .stl（通过 Vite 的 import.meta.glob 获取 URL 列表）
+            async function loadLungStl() {
+                try {
+                    log('开始扫描 data/lung 目录下的 .stl 文件...');
+                    let urls = [];
+                    // 优先使用 Vite 的 glob（开发模式）
+                    if (typeof import.meta !== 'undefined' && typeof import.meta.glob === 'function') {
+                        const modules = import.meta.glob('/data/lung/**/*.stl', { eager: false, as: 'url' });
+                        for (const key in modules) {
+                            const url = await modules[key]();
+                            urls.push(url);
+                        }
+                    } else {
+                        // 构建后的 UMD 环境回退：读取打包生成的清单
+                        const resp = await fetch('./lung-files.json');
+                        if (!resp.ok) throw new Error('无法读取 lung-files.json');
+                        urls = await resp.json();
+                    }
+                    if (urls.length === 0) {
+                        log('data/lung 下未找到 .stl 文件', 'err');
+                        return;
+                    }
+                    log(`发现 ${urls.length} 个 .stl，将开始加载...`);
+                    const options = {
+                        artery: { name: '动脉', color: '#ff0000', opacity: 1.0, visible: true },
+                        vein: { name: '静脉', color: '#0000ff', opacity: 0.8, visible: true },
+                        airway: { name: '气道', color: '#ffffff', opacity: 1.0, visible: true },
+                        lung_nodule: { name: '肺结节', color: '#00ff00', opacity: 0.85, visible: false },
+                        lymph_nodule: { name: '淋巴结', color: '#ff00ff', opacity: 0.85, visible: false },
+                        pulmonary_segment: { name: '肺段', color: '#00ffff', opacity: 0.25, visible: false },
+                        rs3_sub: { name: 'RS3子段', color: '#ffaa00', opacity: 0.35, visible: false }
+                    };
+                    await viewer.loadDataUrls(urls, options);
+                    viewer.setTypeVisibility('other', true);
+                    log('加载完成，已自动框选到视野', 'ok');
+                } catch (err) {
+                    log('从 data/lung 加载失败: ' + (err && err.message ? err.message : err), 'err');
+                }
+            }
+
+            loadBtn.addEventListener('click', loadLungStl);
+
+            clearEl.addEventListener('click', () => {
+                logEl.innerHTML = '';
+            });
+        });
+    </script>
+    </head>
+<body>
+    <div id="viewer"></div>
+
+    <div class="panel">
+        <span class="title">移动端触控测试</span>
+        <span class="badge">Touch</span>
+        <button id="loadBtn" class="btn">加载 data/lung/*.stl</button>
+        <button id="clearLog" class="btn">清空日志</button>
+        <div class="hint">单指旋转，双指平移/捏合缩放</div>
+    </div>
+
+    <div id="log"></div>
+</body>
+</html>

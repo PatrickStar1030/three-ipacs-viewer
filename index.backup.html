@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D多边形网格查看器 - TypeScript版本</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            /* 更深的蓝色渐变背景 */
+            background: linear-gradient(120deg, #0e110f 0%, #7a99b8 100%);
+        }
+
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #controlPanel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 12px 10px 12px 10px;
+            border-radius: 6px;
+            z-index: 20;
+            max-height: 95vh;
+            overflow-y: auto;
+            min-width: 260px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            font-family: Arial, sans-serif;
+        }
+
+        .file-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 14px;
+            gap: 6px;
+        }
+
+        .file-row .color-block {
+            width: 18px;
+            height: 18px;
+            border-radius: 3px;
+            border: 1px solid #aaa;
+            margin-right: 4px;
+        }
+
+        .file-row label {
+            margin: 0 4px 0 0;
+            font-size: 13px;
+        }
+
+        .file-row input[type="checkbox"] {
+            vertical-align: middle;
+        }
+
+        .file-row .filename {
+            flex: 1 1 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* dat.gui 右上角定位 */
+        .dg.ac {
+            top: 10px !important;
+            right: 10px !important;
+            left: auto !important;
+        }
+
+        #loading {
+            position: fixed;
+            left: 0;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.7);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            color: #333;
+        }
+
+        .spinner {
+            border: 6px solid #f3f3f3;
+            border-top: 6px solid #3498db;
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div
+        style="background:rgba(255,255,255,0.95);padding:6px 12px 6px 12px;font-size:15px;color:#333;position:fixed;top:0;left:0;z-index:200;width:100vw;box-sizing:border-box;">
+        推荐使用 <b>Chrome/Edge/Firefox</b> 浏览器打开本页面，点击"选择文件夹"可加载本地3D文件。
+        <button id="topOpenBtn" style="margin-left:24px;">选择文件夹</button>
+        <div style="margin-left:24px;display:inline-block;">
+            <label style="margin-right:12px;">
+                <input type="radio" name="fileFormat" value="stl" id="stlRadio" checked> STL文件
+            </label>
+            <label>
+                <input type="radio" name="fileFormat" value="obj" id="objRadio"> OBJ文件
+            </label>
+        </div>
+    </div>
+    <div id="controlPanel" style="margin-top:48px;"></div>
+    <div id="container"></div>
+    <div id="loading" style="display:none">
+        <div class="spinner"></div>
+    </div>
+    <script type="module">
+        import { Viewer } from './src/index.ts'
+        import { FileFormat } from './src/types/index.ts';
+
+        // 全局变量
+        let viewer = null;
+        let fileInput = null;
+
+        // 显示/隐藏加载动画
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'flex' : 'none';
+        }
+
+        // 渲染左侧控制面板
+        function renderControlPanel() {
+            if (!viewer) return;
+
+            const panel = document.getElementById('controlPanel');
+            panel.innerHTML = '<b>结构控制面板</b><br><br>';
+
+            // 获取类型分组
+            const groups = viewer.getTypeGroups();
+
+            // 动态获取类型名称，从viewer中获取配置信息
+            const typeNames = {};
+            Object.keys(groups).forEach(type => {
+                // 尝试从viewer获取该类型的配置信息
+                try {
+                    const layerOptions = viewer.getLayerOptions(type);
+                    typeNames[type] = layerOptions ? layerOptions.name : type;
+                } catch (error) {
+                    // 如果获取失败，使用type作为默认名称
+                    typeNames[type] = type;
+                }
+            });
+
+            // 渲染分组
+            Object.keys(groups).forEach(type => {
+                const groupDiv = document.createElement('div');
+                groupDiv.style.marginBottom = '12px';
+                groupDiv.style.padding = '8px';
+                groupDiv.style.border = '1px solid #ddd';
+                groupDiv.style.borderRadius = '4px';
+                groupDiv.style.backgroundColor = '#f9f9f9';
+
+                // 组标题
+                const groupLabel = document.createElement('div');
+                groupLabel.style.fontWeight = 'bold';
+                groupLabel.style.marginBottom = '6px';
+                groupLabel.style.color = '#333';
+                groupLabel.textContent = (typeNames[type] || type) + ` (${groups[type].length}个文件)`;
+
+                groupDiv.appendChild(groupLabel);
+
+                // 控制行
+                const controlRow = document.createElement('div');
+                controlRow.style.display = 'flex';
+                controlRow.style.alignItems = 'center';
+                controlRow.style.gap = '8px';
+                controlRow.style.flexWrap = 'wrap';
+
+                // 显示/隐藏控制
+                const visLabel = document.createElement('label');
+                visLabel.textContent = '显示:';
+                visLabel.style.fontSize = '12px';
+                visLabel.style.minWidth = '40px';
+
+                const visBox = document.createElement('input');
+                visBox.type = 'checkbox';
+                visBox.checked = viewer.isTypeVisible(type);
+                visBox.title = '显示/隐藏';
+                visBox.onchange = () => {
+                    viewer.setTypeVisibility(type, visBox.checked);
+                };
+
+                // 颜色控制
+                const colorLabel = document.createElement('label');
+                colorLabel.textContent = '颜色:';
+                colorLabel.style.fontSize = '12px';
+                colorLabel.style.minWidth = '40px';
+
+                const colorInput = document.createElement('input');
+                colorInput.type = 'color';
+                colorInput.value = '#' + viewer.getTypeColor(type).toString(16).padStart(6, '0');
+                colorInput.title = '点击修改颜色';
+                colorInput.style.width = '30px';
+                colorInput.style.height = '20px';
+                colorInput.style.border = 'none';
+                colorInput.style.borderRadius = '2px';
+                colorInput.oninput = e => {
+                    viewer.setTypeColor(type, e.target.value);
+                };
+
+                // 透明度控制
+                const opacityLabel = document.createElement('label');
+                opacityLabel.textContent = '透明度:';
+                opacityLabel.style.fontSize = '12px';
+                opacityLabel.style.minWidth = '50px';
+
+                const opacityInput = document.createElement('input');
+                opacityInput.type = 'range';
+                opacityInput.min = '0.01';
+                opacityInput.max = '1';
+                opacityInput.step = '0.01';
+                opacityInput.value = viewer.getTypeOpacity(type);
+                opacityInput.style.width = '80px';
+                opacityInput.title = '调整透明度';
+                opacityInput.oninput = e => {
+                    const v = parseFloat(e.target.value);
+                    viewer.setTypeOpacity(type, v);
+                };
+
+                const opacityValue = document.createElement('span');
+                opacityValue.style.fontSize = '11px';
+                opacityValue.style.minWidth = '30px';
+                opacityValue.textContent = Math.round(viewer.getTypeOpacity(type) * 100) + '%';
+                opacityInput.oninput = e => {
+                    const v = parseFloat(e.target.value);
+                    viewer.setTypeOpacity(type, v);
+                    opacityValue.textContent = Math.round(v * 100) + '%';
+                };
+
+                // 拼装控制行
+                controlRow.appendChild(visLabel);
+                controlRow.appendChild(visBox);
+                controlRow.appendChild(colorLabel);
+                controlRow.appendChild(colorInput);
+                controlRow.appendChild(opacityLabel);
+                controlRow.appendChild(opacityInput);
+                controlRow.appendChild(opacityValue);
+
+                groupDiv.appendChild(controlRow);
+                panel.appendChild(groupDiv);
+            });
+        }
+
+        // 获取当前选择的文件格式
+        function getSelectedFileFormat() {
+            const stlRadio = document.getElementById('stlRadio');
+            const objRadio = document.getElementById('objRadio');
+            
+            if (stlRadio.checked) {
+                return { format: FileFormat.STL, extension: '.stl' };
+            } else if (objRadio.checked) {
+                return { format: FileFormat.OBJ, extension: '.obj' };
+            }
+            return { format: FileFormat.STL, extension: '.stl' }; // 默认
+        }
+
+        // 初始化文件选择器
+        function initFileInput() {
+            fileInput = document.getElementById('fileInput');
+            if (!fileInput) {
+                fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.webkitdirectory = true;
+                fileInput.multiple = true;
+                fileInput.style.display = 'none';
+                fileInput.id = 'fileInput';
+                document.body.appendChild(fileInput);
+                fileInput.onchange = async (e) => {
+                    const { format, extension } = getSelectedFileFormat();
+                    let files = Array.from(e.target.files).filter(f => f.name.toLowerCase().endsWith(extension));
+                    
+                    if (files.length === 0) {
+                        alert(`未检测到${extension.toUpperCase()}文件`);
+                        return;
+                    }
+                    
+                    showLoading(true);
+                    try {
+                        // 根据文件格式配置不同的加载选项
+                        let options;
+                        if (format === FileFormat.STL) {
+                            // STL文件的配置选项
+                            options = {
+                                'artery': { name: '动脉', color: '#ff0000', opacity: 1.0, visible: true },
+                                'vein': { name: '静脉', color: '#0000ff', opacity: 0.8, visible: true },
+                                'airway': { name: '气道', color: '#ffffff', opacity: 1.0, visible: true },
+                                'lung_nodule': { name: '肺结节', color: '#00ff00', opacity: 0.85, visible: false },
+                                'lymph_nodule': { name: '淋巴结', color: '#ff00ff', opacity: 0.85, visible: false },
+                                'pulmonary_segment': { name: '肺段', color: '#00ffff', opacity: 0.25, visible: false },
+                                'rs3_sub': { name: 'RS3子段', color: '#ffaa00', opacity: 0.35, visible: false }
+                            };
+                        } else {
+                            // OBJ文件的配置选项（可以根据需要自定义）
+                            options = {
+                                'zhanwei': { name: '站位', color: '#ffaa00', opacity: 1.0, visible: true },
+                                'aprta': { name: 'APRTA', color: '#00aaff', opacity: 0.8, visible: true },
+                                'kidney': { name: '肾脏', color: '#00ff99', opacity: 0.9, visible: true },
+                                'hvein': { name: '门静脉', color: '#ff00cc', opacity: 0.9, visible: true },
+                                'liver': { name: '肝脏', color: '#00ffcc', opacity: 0.9, visible: true },
+                                'portal': { name: '门静脉', color: '#ff6600', opacity: 0.9, visible: true },
+                            };
+                        }
+
+                        // 加载文件
+                        const hierarchy = await viewer.loadDataFiles(files, options, format);
+                        // 渲染控制面板
+                        renderControlPanel();
+                        // 更新调试信息（如果启用）
+                        if (viewer && typeof viewer.updateDebugInfo === 'function') {
+                            viewer.updateDebugInfo();
+                        }
+                        console.log(`成功加载 ${files.length} 个${extension.toUpperCase()}文件`);
+                        console.log('文件分级结构:', hierarchy);
+                        viewer.setCameraPose({ x: 0, y: -300 , z: 0}, { x: 0, y: 0, z: 0 });
+                    } catch (error) {
+                        console.error(`加载${extension.toUpperCase()}文件失败:`, error);
+                        alert(`加载${extension.toUpperCase()}文件失败: ` + error.message);
+                    } finally {
+                        showLoading(false);
+                    }
+                };
+            }
+        }
+
+        // 初始化应用
+        async function initApp() {
+            try {
+                const container = document.getElementById('container');
+                // 创建Viewer实例
+                viewer = new Viewer({
+                    container: container,
+                    // 启用GUI面板
+                    isDev: true,
+                    enableAxes: false,
+                    // 启用移动端优化（可选）
+                    enableMobile: true
+                });
+                // 初始化文件选择器
+                initFileInput();
+                // 绑定顶部按钮事件
+                document.getElementById('topOpenBtn').onclick = () => {
+                    const { format, extension } = getSelectedFileFormat();
+                    console.log(`点击了顶部选择文件夹按钮，当前选择格式: ${extension.toUpperCase()}`);
+                    fileInput.click();
+                };
+                
+                // 显示支持的文件格式
+                if (viewer.dataService) {
+                    const supportedFormats = viewer.dataService.getSupportedFormatStrings();
+                    console.log('支持的文件格式:', supportedFormats);
+                }
+                
+                console.log('Viewer初始化完成');
+            } catch (error) {
+                console.error('初始化失败:', error);
+                alert('初始化失败: ' + error.message);
+            }
+        }
+        // 启动应用
+        initApp();
+    </script>
+</body>
+
+</html>
+

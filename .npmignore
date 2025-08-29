@@ -1,0 +1,46 @@
+# 源代码和开发文件
+src/
+examples/
+docs/
+scripts/
+dist/
+
+# 开发配置文件
+vite.config.ts
+tsconfig.json
+tsconfig.node.json
+typedoc.json
+.eslintrc.js
+.prettierrc
+
+# 开发依赖和测试
+node_modules/
+coverage/
+.nyc_output/
+
+# 开发服务器和临时文件
+.vite/
+.temp/
+.cache/
+
+# 版本控制
+.git/
+.gitignore
+
+# 开发工具配置
+.vscode/
+.idea/
+
+# 测试文件
+**/*.test.ts
+**/*.spec.ts
+**/*.test.js
+**/*.spec.js
+
+# 数据文件
+data/
+
+# 其他
+*.log
+.DS_Store
+Thumbs.db

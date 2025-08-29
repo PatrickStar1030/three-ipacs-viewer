@@ -1,0 +1,575 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D多边形网格查看器 - TypeScript版本</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(120deg, #0e110f 0%, #7a99b8 100%);
+        }
+
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #controlPanel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 12px;
+            border-radius: 6px;
+            z-index: 20;
+            max-height: 95vh;
+            overflow-y: auto;
+            min-width: 280px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            font-family: Arial, sans-serif;
+        }
+
+        .tree-node {
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .tree-node-header {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 3px;
+            transition: background-color 0.2s;
+        }
+
+        .tree-node-header:hover {
+            background-color: rgba(0, 0, 0, 0.05);
+        }
+
+        .tree-node-header.expanded {
+            background-color: rgba(0, 0, 0, 0.1);
+        }
+
+        .tree-toggle {
+            width: 16px;
+            height: 16px;
+            border: none;
+            background: #ddd;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.2s;
+        }
+
+        .tree-toggle:hover {
+            background: #bbb;
+        }
+
+        .tree-toggle.expanded {
+            background: #999;
+            color: white;
+        }
+
+        .tree-children {
+            margin-left: 20px;
+            border-left: 1px solid #ddd;
+            padding-left: 10px;
+            display: none;
+        }
+
+        .tree-children.expanded {
+            display: block;
+        }
+
+        .leaf-node {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px;
+            border-radius: 3px;
+            transition: background-color 0.2s;
+        }
+
+        .leaf-node:hover {
+            background-color: rgba(0, 0, 0, 0.05);
+        }
+
+        .color-block {
+            width: 16px;
+            height: 16px;
+            border-radius: 2px;
+            border: 1px solid #aaa;
+        }
+
+        .node-name {
+            flex: 1;
+            font-size: 13px;
+        }
+
+        .node-controls {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .control-btn {
+            padding: 2px 6px;
+            border: 1px solid #ccc;
+            background: #f5f5f5;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 11px;
+            transition: background-color 0.2s;
+        }
+
+        .control-btn:hover {
+            background: #e5e5e5;
+        }
+
+        .control-btn.active {
+            background: #007bff;
+            color: white;
+            border-color: #0056b3;
+        }
+
+        #actionButtons {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 12px;
+            border-radius: 6px;
+            z-index: 20;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            font-family: Arial, sans-serif;
+        }
+
+        .action-btn {
+            display: block;
+            width: 100%;
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            border: 1px solid #ccc;
+            background: #f5f5f5;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.2s;
+        }
+
+        .action-btn:hover {
+            background: #e5e5e5;
+        }
+
+        .action-btn:last-child {
+            margin-bottom: 0;
+        }
+
+        #loading {
+            position: fixed;
+            left: 0;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.7);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            color: #333;
+        }
+
+        .spinner {
+            border: 6px solid #f3f3f3;
+            border-top: 6px solid #3498db;
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="controlPanel">
+        <h3 style="margin: 0 0 12px 0; font-size: 16px;">3D模型控制面板</h3>
+        <div id="treeContainer"></div>
+    </div>
+
+    <div id="actionButtons">
+        <h4 style="margin: 0 0 12px 0; font-size: 14px;">操作控制</h4>
+        <button class="action-btn" id="darkBgBtn">深色背景</button>
+        <button class="action-btn" id="lightBgBtn">浅色背景</button>
+        <button class="action-btn" id="rotateBtn">开始旋转</button>
+        <button class="action-btn" id="stopRotateBtn">停止旋转</button>
+        <button class="action-btn" id="loadDataBtn">加载测试数据</button>
+        <button class="action-btn" id="frameBtn">复位</button>
+        <button class="action-btn" id="gizmosBtn">显示/隐藏调试轨道</button>
+        <button class="action-btn" id="gridBtn">显示/隐藏网格</button>
+                 <button class="action-btn" id="getCamBtn">获取相机参数</button>
+         <button class="action-btn" id="setCamBtn">设置相机参数</button>
+    </div>
+
+    <div id="container"></div>
+    <div id="loading" style="display:none">
+        <div class="spinner"></div>
+    </div>
+
+    <script type="module">
+        import { Viewer } from "./src/index.ts";
+        import { FileFormat } from "./src/types/index.ts";
+        import testDataObject from "./data/testData.ts";
+
+        // 全局变量
+        let viewer = null;
+        let loaded = false;
+        let isRotating = false;
+
+        // 显示/隐藏加载动画
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'flex' : 'none';
+        }
+
+        // 递归构建树形结构
+        function buildTreeHtml(node, nodeName, level = 0) {
+            const hasChildren = node.children && Object.keys(node.children).length > 0;
+
+            if (hasChildren) {
+                // 有子节点的节点
+                const nodeDiv = document.createElement('div');
+                nodeDiv.className = 'tree-node';
+
+                const headerDiv = document.createElement('div');
+                headerDiv.className = 'tree-node-header';
+                headerDiv.onclick = () => toggleNode(headerDiv, childrenDiv);
+
+                const toggleBtn = document.createElement('button');
+                toggleBtn.className = 'tree-toggle';
+                toggleBtn.textContent = '+';
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'node-name';
+                nameSpan.textContent = node.nameCn || nodeName;
+
+                headerDiv.appendChild(toggleBtn);
+                headerDiv.appendChild(nameSpan);
+
+                const childrenDiv = document.createElement('div');
+                childrenDiv.className = 'tree-children';
+
+                // 递归处理子节点
+                Object.keys(node.children).forEach(childName => {
+                    const childHtml = buildTreeHtml(node.children[childName], childName, level + 1);
+                    childrenDiv.appendChild(childHtml);
+                });
+
+                nodeDiv.appendChild(headerDiv);
+                nodeDiv.appendChild(childrenDiv);
+                return nodeDiv;
+            } else {
+                // 叶子节点（最深层的节点）
+                const leafDiv = document.createElement('div');
+                leafDiv.className = 'leaf-node';
+
+                const colorBlock = document.createElement('div');
+                colorBlock.className = 'color-block';
+                colorBlock.style.backgroundColor = node.color || '#ffffff';
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'node-name';
+                nameSpan.textContent = node.nameCn || nodeName;
+
+                const controlsDiv = document.createElement('div');
+                controlsDiv.className = 'node-controls';
+
+                const loadBtn = document.createElement('button');
+                loadBtn.className = 'control-btn';
+                loadBtn.textContent = '加载';
+                loadBtn.onclick = () => loadLeafNode(node, nodeName);
+
+                const opacityBtn = document.createElement('button');
+                opacityBtn.className = 'control-btn';
+                // 使用“不透明度”语义：0=完全透明，100=完全不透明
+                (function initOpacityButton() {
+                    const levels = [100, 50, 0];
+                    let state = 0;
+                    if (typeof node.transparency === 'number') {
+                        const t = Math.max(0, Math.min(100, node.transparency));
+                        state = t >= 75 ? 0 : (t >= 25 ? 1 : 2);
+                    }
+                    opacityBtn.dataset.state = String(state);
+                    opacityBtn.textContent = `不透明度 ${levels[state]}%`;
+                })();
+                opacityBtn.onclick = () => cycleOpacity(node, nodeName, opacityBtn);
+
+                controlsDiv.appendChild(loadBtn);
+                controlsDiv.appendChild(opacityBtn);
+
+                leafDiv.appendChild(colorBlock);
+                leafDiv.appendChild(nameSpan);
+                leafDiv.appendChild(controlsDiv);
+
+                return leafDiv;
+            }
+        }
+
+        // 切换节点展开/收起
+        function toggleNode(headerDiv, childrenDiv) {
+            const toggleBtn = headerDiv.querySelector('.tree-toggle');
+            const isExpanded = childrenDiv.classList.contains('expanded');
+
+            if (isExpanded) {
+                childrenDiv.classList.remove('expanded');
+                headerDiv.classList.remove('expanded');
+                toggleBtn.textContent = '+';
+            } else {
+                childrenDiv.classList.add('expanded');
+                headerDiv.classList.add('expanded');
+                toggleBtn.textContent = '-';
+            }
+        }
+
+        // 加载叶子节点数据
+        async function loadLeafNode(node, nodeName) {
+            if (!viewer || !node.path) return;
+
+            showLoading(true);
+            try {
+                console.log(`开始加载节点: ${nodeName}, 路径: ${node.path}`);
+                const layerOptions = {
+                    name: nodeName,
+                    nameCn: node.nameCn,
+                    path: node.path,
+                    color: node.color,
+                    transparency: node.transparency,
+                    visible: node.visible,
+                    volume: node.volume,
+                    surface: node.surface
+                };
+
+                await viewer.fromUrl(layerOptions, FileFormat.STL);
+                console.log(`成功加载节点: ${nodeName}`);
+            } catch (error) {
+                console.error(`加载节点失败: ${nodeName}`, error);
+                alert(`加载失败: ${nodeName}\n错误: ${error.message}`);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // 切换不透明度：100% -> 50% -> 0% -> 100%
+        function cycleOpacity(node, nodeName, btn) {
+            if (!viewer) return;
+            const levels = [100, 50, 0];
+            let state = parseInt(btn.dataset.state || '0', 10);
+            state = (state + 1) % levels.length;
+            btn.dataset.state = String(state);
+            btn.textContent = `不透明度 ${levels[state]}%`;
+
+            const transparency = levels[state];
+            node.transparency = transparency;
+            console.log(nodeName, transparency);
+            viewer.setLayerOpacity(nodeName, transparency);
+        }
+
+        // 渲染树形结构
+        function renderTree() {
+            const container = document.getElementById('treeContainer');
+            container.innerHTML = '';
+
+            Object.keys(testDataObject).forEach(rootName => {
+                const rootHtml = buildTreeHtml(testDataObject[rootName], rootName);
+                container.appendChild(rootHtml);
+            });
+        }
+
+        // 加载所有叶子节点（过滤并一次性批量加载，传入 LayerOptions[]）
+        async function loadAllLeafNodes() {
+            if (!viewer) return;
+
+            showLoading(true);
+            try {
+                const leafNodes = [];
+
+                // 递归收集所有叶子节点
+                function collectLeafNodes(node, nodeName) {
+                    if (node.children && Object.keys(node.children).length > 0) {
+                        Object.keys(node.children).forEach(childName => {
+                            collectLeafNodes(node.children[childName], childName);
+                        });
+                    } else {
+                        leafNodes.push({ node, nodeName });
+                    }
+                }
+
+                Object.keys(testDataObject).forEach(rootName => {
+                    collectLeafNodes(testDataObject[rootName], rootName);
+                });
+
+                // 过滤：仅加载有 path 的叶子节点（你可按业务需要添加筛选条件）
+        		const layerOptionsList = leafNodes
+                    .filter(({ node }) => !!node.path)
+                    .map(({ node, nodeName }) => ({
+                        name: nodeName,
+                        nameCn: node.nameCn,
+                        path: node.path,
+                        color: node.color,
+                        transparency: node.transparency,
+                        visible: node.visible,
+                        volume: node.volume,
+                        surface: node.surface
+                    }));
+
+                // 一次性批量加载，确保样式一一对应
+                if (layerOptionsList.length > 0) {
+                    await viewer.fromUrl(layerOptionsList, FileFormat.STL);
+                }
+
+                console.log(`成功加载 ${leafNodes.length} 个叶子节点`);
+                loaded = true;
+            } catch (error) {
+                console.error('批量加载失败:', error);
+                alert(`批量加载失败: ${error.message}`);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // 初始化应用
+        async function initApp() {
+            try {
+                const container = document.getElementById('container');
+
+                // 创建Viewer实例（启用辅助线用于调试）
+                viewer = new Viewer({
+                    container: container,
+                    isDev: false, // 关闭调试模式
+                    enableAxes: true, // 启用坐标轴辅助线
+                    enableMobile: true
+                });
+
+                // 启用坐标轴辅助器用于调试
+                viewer.setAxesVisible(true);
+
+                // 渲染树形结构
+                renderTree();
+
+                // 绑定按钮事件
+                document.getElementById('darkBgBtn').onclick = () => {
+                    viewer.setBackgroundColor('#1a1a1a');
+                };
+
+                document.getElementById('lightBgBtn').onclick = () => {
+                    viewer.setBackgroundColor('#f0f0f0');
+                };
+
+                document.getElementById('rotateBtn').onclick = () => {
+                    if (!isRotating) {
+                        viewer.rotate(); // 使用默认旋转
+                        isRotating = true;
+                        document.getElementById('rotateBtn').textContent = '旋转中...';
+                        document.getElementById('rotateBtn').classList.add('active');
+                    }
+                };
+
+                document.getElementById('stopRotateBtn').onclick = () => {
+                    if (isRotating) {
+                        viewer.stopRotate();
+                        isRotating = false;
+                        document.getElementById('rotateBtn').textContent = '开始旋转';
+                        document.getElementById('rotateBtn').classList.remove('active');
+                    }
+                };
+
+                document.getElementById('loadDataBtn').onclick = () => {
+                    loadAllLeafNodes();
+                };
+
+                document.getElementById('frameBtn').onclick = () => {
+                    if (viewer) {
+                        // 复位功能已移除，暂时禁用此按钮
+                        viewer.reset();
+                    }
+                };
+
+                // 调试轨道控制
+                let gizmosVisible = true;
+                document.getElementById('gizmosBtn').onclick = () => {
+                    if (viewer) {
+                        gizmosVisible = !gizmosVisible;
+                        viewer.setGizmosVisible(gizmosVisible);
+                        document.getElementById('gizmosBtn').textContent = gizmosVisible ? '隐藏调试轨道' : '显示调试轨道';
+                    }
+                };
+
+                // 网格控制
+                let gridVisible = true;
+                document.getElementById('gridBtn').onclick = () => {
+                    if (viewer) {
+                        gridVisible = !gridVisible;
+                        viewer.setGridVisible(gridVisible);
+                        document.getElementById('gridBtn').textContent = gridVisible ? '隐藏网格' : '显示网格';
+                    }
+                };
+
+                                 // 获取相机参数
+                 document.getElementById('getCamBtn').onclick = () => {
+                     if (!viewer) return;
+                     const pose = viewer.getCameraPose();
+                     console.log('Camera Pose:', pose);
+                     alert('Camera Pose\n' + JSON.stringify(pose, null, 2));
+                 };
+
+                 // 设置相机参数
+                 document.getElementById('setCamBtn').onclick = () => {
+                     if (!viewer) return;
+                     
+                     // 示例：设置一个预设的相机位置（数组格式）
+                     const presetPose = {
+                         position: [100, 50, 200],
+                         lookAt: [0, 0, 0],
+                         up: [0, 1, 0]
+                     };
+                     
+                     try {
+                         viewer.setCameraPose(presetPose);
+                         console.log('相机位置已设置:', presetPose);
+                         alert('相机位置已设置到预设位置');
+                     } catch (error) {
+                         console.error('设置相机位置失败:', error);
+                         alert('设置相机位置失败: ' + error.message);
+                     }
+                 };
+
+                console.log('Viewer初始化完成');
+            } catch (error) {
+                console.error('初始化失败:', error);
+                alert('初始化失败: ' + error.message);
+            }
+        }
+
+        // 启动应用
+        initApp();
+    </script>
+</body>
+
+</html>
